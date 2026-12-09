@@ -17,10 +17,12 @@ function App() {
 
   const [center, setCenter] = useState(INITIAL_CENTER)
   const [zoom, setZoom] = useState(INITIAL_ZOOM)
+  const [isAddingPin, setIsAddingPin] = useState(false)
+  const addPinModeRef = useRef(false)
 
   useEffect(() => {
     mapRef.current = new mapboxgl.Map({
-      accessToken: 'Import your Mapbox access token here',
+      accessToken: 'Insert your Mapbox access token here',
       container: mapContainerRef.current,
       style: 'mapbox://styles/mapbox/streets-v12',
       center: center,
@@ -37,6 +39,18 @@ function App() {
       setZoom(mapZoom)
     });
 
+    mapRef.current.on('click', (event) => {
+      if (!addPinModeRef.current) return
+
+      new mapboxgl.Marker({ color: 'red' })
+        .setLngLat([event.lngLat.lng, event.lngLat.lat])
+        .addTo(mapRef.current)
+
+      addPinModeRef.current = false
+      setIsAddingPin(false)
+      mapRef.current.getCanvas().style.cursor = ''
+    })
+
     mapRef.current.on('error', (event) => {
       console.error('Mapbox map error:', event.error)
     })
@@ -44,16 +58,37 @@ function App() {
     return () => {
       mapRef.current.remove()
     }
-  }, [])
+  }, 
+[])
+
+  const handleMapReset = () => {
+    mapRef.current.flyTo({
+      center: INITIAL_CENTER,
+      zoom: INITIAL_ZOOM
+    })
+  }
+
+  const handleAddPinClick = () => {
+    const nextMode = !addPinModeRef.current
+    addPinModeRef.current = nextMode
+    setIsAddingPin(nextMode)
+    mapRef.current.getCanvas().style.cursor = nextMode ? 'crosshair' : ''
+  }
 
   return (
-    <main className="app">
+    <>
       <div className="sidebar">
         Longitude: {center[0].toFixed(4)} | Latitude: {center[1].toFixed(4)} | Zoom: {zoom.toFixed(2)}
       </div>
-      <div id="map-container" ref={mapContainerRef} />
-    </main>
+      <button className='reset-button' onClick={handleMapReset}>
+        Reset
+      </button>
+      <button className='add-pin-button' onClick={handleAddPinClick}>
+        {isAddingPin ? 'Cancel pin' : 'Add pin'}
+      </button>
+      <div id='map-container' ref={mapContainerRef}/>
+    </>
   )
-}
+  }
 
 export default App
