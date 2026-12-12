@@ -1,0 +1,17 @@
+CREATE TABLE locations (
+  id TEXT PRIMARY KEY NOT NULL,
+  longitude REAL NOT NULL,
+  latitude REAL NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE location_images (
+  location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 3),
+  object_key TEXT NOT NULL UNIQUE,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (location_id, slot)
+);

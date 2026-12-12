@@ -1,70 +1,54 @@
-# Getting Started with Create React App
+# Beers and Cities
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+This Vite + React app is deployed as a Cloudflare Worker with static assets.
+The Worker API stores city coordinates, narrative, beer date, beer name, and
+venue in D1 and WebP photos in a private R2 bucket. Use the city/country as the
+location name; the narrative and beer details are editable as separate fields.
 
-## Available Scripts
+## Cloudflare resources
 
-In the project directory, you can run:
+`wrangler.jsonc` connects the Worker to the `beers-and-cities-db` D1 database
+and the `beers-and-cities-images` R2 bucket. Keep the bucket private; images are
+served through the Worker API. Cloudflare Access should protect the Worker so
+only approved visitors can access location details and photos.
 
-### `npm start`
+Before the first deployment of the storage API, apply the schema to the
+production database from this directory:
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```sh
+npx wrangler d1 migrations apply beers-and-cities-db --remote
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+The Worker Build deploy command should be `npx wrangler deploy`, with the
+project root set to this `frontend` directory. The Vite build command is
+`npm run build`. Configure `VITE_MAPBOX_ACCESS_TOKEN` as a Cloudflare build
+variable so Vite can include the public Mapbox token in the browser bundle.
 
-### `npm test`
+## Local development
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+The Vite development server serves the frontend directly, so no production
+build is needed. It proxies `/api` requests to a local Worker using local D1
+and R2 emulators; these do not read or modify the production database or bucket.
+Configure `VITE_MAPBOX_ACCESS_TOKEN` in the ignored `.env.local` file, then
+apply the schema to the local D1 database:
 
-### `npm run build`
+```sh
+npx wrangler d1 migrations apply beers-and-cities-db --local --config wrangler.dev.jsonc
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Run the Worker and Vite development server in separate terminals, from this
+directory:
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```sh
+npm run dev:worker
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+```sh
+npm run dev
+```
 
-### `npm run eject`
+Run the Worker API tests with:
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```sh
+npm run test:worker
+```

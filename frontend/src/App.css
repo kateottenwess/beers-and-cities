@@ -84,6 +84,32 @@ body {
   opacity: 0.6;
 }
 
+.app-error {
+  position: absolute;
+  top: 210px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: min(440px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid #b83b32;
+  border-radius: 6px;
+  background: #fff;
+  color: #76251f;
+  font: 14px/1.4 sans-serif;
+}
+
+.app-error button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
 /* Shape the custom marker as a red map pin with a white center. */
 .custom-pin {
   position: relative;
@@ -126,32 +152,133 @@ body {
   border-radius: 8px;
 }
 
-.custom-pin-popup-content {
+.pin-editor {
   box-sizing: border-box;
-  width: 260px;
+  width: min(420px, calc(100vw - 40px));
+  max-height: min(75vh, 680px);
+  overflow-y: auto;
   padding: 12px;
   background-color: #fff;
+  color: #222;
+  font: 14px/1.4 sans-serif;
 }
 
-/* Gray blocks are visual placeholders for future pin content. */
-.custom-pin-popup-image {
-  height: 140px;
-  border-radius: 4px;
-  background-color: #e9edf0;
+.pin-editor-heading,
+.pin-editor h3 {
+  margin: 0 0 12px;
 }
 
-.custom-pin-popup-text {
+.pin-editor label {
   display: grid;
-  gap: 9px;
-  padding-top: 14px;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-weight: 600;
 }
 
-.custom-pin-popup-text span {
-  height: 9px;
-  border-radius: 5px;
-  background-color: #e9edf0;
+.pin-editor input[type='text'],
+.pin-editor input[type='date'],
+.pin-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #b7bec4;
+  border-radius: 4px;
+  color: #222;
+  font: inherit;
+  font-weight: 400;
 }
 
-.custom-pin-popup-text span:last-child {
-  width: 70%;
+.pin-editor textarea {
+  resize: vertical;
+}
+
+.pin-editor-help {
+  margin: -6px 0 12px;
+  color: #56616a;
+  font-size: 12px;
+}
+
+.pin-image-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pin-image-card {
+  min-width: 0;
+}
+
+.pin-image-card img,
+.pin-image-placeholder {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.pin-image-card img[hidden] {
+  display: none;
+}
+
+.pin-image-placeholder {
+  display: grid;
+  place-items: center;
+  background: #e9edf0;
+  color: #56616a;
+  font-size: 12px;
+}
+
+.pin-image-placeholder[hidden] {
+  display: none;
+}
+
+.pin-image-label {
+  margin: 7px 0 0 !important;
+  color: #245c91;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 400 !important;
+  text-align: center;
+}
+
+.pin-image-label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.pin-editor-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pin-editor-footer button {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #245c91;
+  color: #fff;
+  cursor: pointer;
+}
+
+.pin-editor-footer button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.pin-editor-status {
+  color: #56616a;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .pin-editor {
+    width: calc(100vw - 60px);
+  }
 }
