@@ -375,6 +375,7 @@ function App() {
       accessToken: import.meta.env.VITE_MAPBOX_ACCESS_TOKEN,
       container: mapContainerRef.current,
       style: 'mapbox://styles/mapbox/streets-v12',
+      projection: 'mercator',
       center: INITIAL_CENTER,
       zoom: INITIAL_ZOOM
     })
