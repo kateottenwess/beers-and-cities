@@ -384,8 +384,9 @@ function App() {
       type: 'FeatureCollection',
       features: pinsRef.current.map((pin) => ({
         type: 'Feature',
+        id: pin.id,
         geometry: { type: 'Point', coordinates: pin.coordinates },
-        properties: { id: pin.id }
+        properties: { locationId: pin.id }
       }))
     })
   }
@@ -554,9 +555,22 @@ function App() {
         ? map.queryRenderedFeatures(event.point, { layers: [PIN_LAYER_ID] })
         : []
       if (clickedPins.length > 0) {
-        const pinId = clickedPins[0].properties?.id
-        const pin = pinsRef.current.find((savedPin) => savedPin.id === pinId)
-        if (pin) activatePin(pin)
+        const [feature] = clickedPins
+        const pinId = feature.properties?.locationId ?? feature.id
+        const coordinates = feature.geometry.coordinates
+        const pin = pinsRef.current.find(
+          (savedPin) => pinId != null && String(savedPin.id) === String(pinId)
+        ) || pinsRef.current.find(
+          (savedPin) =>
+            savedPin.coordinates[0] === coordinates[0] &&
+            savedPin.coordinates[1] === coordinates[1]
+        )
+        if (pin) {
+          activatePin(pin)
+        } else {
+          console.error('Could not find the saved pin for a clicked map feature:', feature)
+          setErrorMessage('Could not open this pin. Reload the map and try again.')
+        }
         return
       }
 
