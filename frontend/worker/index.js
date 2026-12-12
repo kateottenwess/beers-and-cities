@@ -157,7 +157,7 @@ async function updateLocation(request, env, id) {
 
 async function readImage(request, env, id, slot) {
   const row = await env.DB.prepare(
-    'SELECT object_key FROM location_images WHERE location_id = ? AND slot = ?'
+    'SELECT object_key, content_type FROM location_images WHERE location_id = ? AND slot = ?'
   ).bind(id, slot).first()
 
   if (!row) return errorResponse('Image not found.', 404)
@@ -167,7 +167,7 @@ async function readImage(request, env, id, slot) {
 
   const headers = new Headers()
   object.writeHttpMetadata(headers)
-  headers.set('Content-Type', 'image/webp')
+  headers.set('Content-Type', row.content_type)
   headers.set('Cache-Control', 'private, max-age=300')
   headers.set('X-Content-Type-Options', 'nosniff')
   if (object.httpEtag) headers.set('ETag', object.httpEtag)
@@ -242,10 +242,11 @@ async function uploadImage(request, env, id, slot) {
 
   try {
     await env.DB.prepare(
-      `INSERT INTO location_images (location_id, slot, object_key, updated_at)
-       VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      `INSERT INTO location_images (location_id, slot, object_key, content_type, updated_at)
+       VALUES (?, ?, ?, 'image/webp', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
        ON CONFLICT(location_id, slot)
-       DO UPDATE SET object_key = excluded.object_key, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+       DO UPDATE SET object_key = excluded.object_key, content_type = excluded.content_type,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
     ).bind(id, slot, objectKey).run()
   } catch (error) {
     await env.IMAGES.delete(objectKey)

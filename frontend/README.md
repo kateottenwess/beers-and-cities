@@ -24,6 +24,33 @@ project root set to this `frontend` directory. The Vite build command is
 `npm run build`. Configure `VITE_MAPBOX_ACCESS_TOKEN` as a Cloudflare build
 variable so Vite can include the public Mapbox token in the browser bundle.
 
+## Importing existing records
+
+The migrations create an empty schema. To associate images already uploaded
+to R2 with imported locations, keep a private `private-import/locations.json`
+file in this directory. The folder is gitignored because it contains personal
+travel data. Each record uses `title`, `longitude`, `latitude`, `description`,
+`beer_date` (`YYYY-MM-DD`), `beer_name`, `venue`, and an `images` array of
+exact R2 object keys (up to three, in popup display order). Supported image
+extensions are `.jpg`, `.jpeg`, `.png`, and `.webp`.
+
+Apply migrations, generate SQL, then inspect the generated object keys before
+executing it. If all objects are under the same R2 prefix, pass that prefix to
+the generator (for example, `photos` for keys like `photos/london-beer.jpeg`);
+leave it off for objects uploaded at the bucket root. If keys have different
+prefixes, edit the corresponding `images` entries in the private manifest to
+the exact R2 object keys:
+
+```sh
+npx wrangler d1 migrations apply beers-and-cities-db --remote
+node scripts/generate-import-sql.js
+npx wrangler d1 execute beers-and-cities-db --remote --file=private-import/import.sql
+```
+
+The import script uses stable IDs and upserts records, so rerunning it updates
+the same locations instead of duplicating them. It links existing R2 objects;
+it does not upload image files.
+
 ## Local development
 
 The Vite development server serves the frontend directly, so no production

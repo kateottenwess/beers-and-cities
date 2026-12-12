@@ -50,6 +50,7 @@ class MemoryDatabase {
             location_id: locationId,
             slot,
             object_key: objectKey,
+            content_type: 'image/webp',
             updated_at: '2026-12-12T00:00:00.000Z'
           })
           return { meta: { changes: 1 } }
@@ -70,7 +71,11 @@ class MemoryDatabase {
         if (query.includes('SELECT id FROM locations')) {
           return database.locations.has(values[0]) ? { id: values[0] } : null
         }
-        if (query.includes('SELECT object_key FROM location_images') && values.length === 2) {
+        if (
+          (query.includes('SELECT object_key FROM location_images') ||
+            query.includes('SELECT object_key, content_type FROM location_images')) &&
+          values.length === 2
+        ) {
           return database.images.get(`${values[0]}:${values[1]}`) || null
         }
         if (query.includes('SELECT object_key FROM location_images')) {
@@ -214,6 +219,38 @@ test('rejects invalid beer dates', async () => {
 
   assert.equal(updateResponse.status, 400)
   assert.equal(env.DB.locations.get(location.id).beer_date, '')
+})
+
+test('serves imported JPEGs using their stored content type', async () => {
+  const env = createEnvironment()
+  const id = 'a0f4bd45-b87a-41f0-98ce-2c671a952b72'
+  const imageKey = 'london-beer.jpeg'
+  env.DB.locations.set(id, {
+    id,
+    longitude: -0.1277653,
+    latitude: 51.5074456,
+    title: 'London, England',
+    description: '',
+    beer_date: '2024-06-09',
+    beer_name: 'Riverside IPA',
+    venue: 'Traitors Gate Pub'
+  })
+  env.DB.images.set(`${id}:1`, {
+    location_id: id,
+    slot: 1,
+    object_key: imageKey,
+    content_type: 'image/jpeg',
+    updated_at: '2026-12-12T00:00:00.000Z'
+  })
+  await env.IMAGES.put(imageKey, new Uint8Array([0xff, 0xd8, 0xff]))
+
+  const response = await worker.fetch(
+    new Request(`https://example.test/api/locations/${id}/images/1`),
+    env
+  )
+
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'image/jpeg')
 })
 
 test('persists location details and replaces and removes its image', async () => {
