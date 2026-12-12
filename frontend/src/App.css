@@ -110,35 +110,28 @@ body {
   line-height: 1;
 }
 
-/* Shape the custom marker as a red map pin with a white center. */
-.custom-pin {
-  position: relative;
-  display: block;
-  width: 34px;
-  height: 42px;
-  padding: 0;
-  border: 0;
-  background-color: #d94b43;
-  clip-path: polygon(50% 100%, 7% 48%, 1% 35%, 0 27%, 4% 14%, 14% 5%, 28% 0, 50% 0, 72% 0, 86% 5%, 96% 14%, 100% 27%, 99% 35%, 93% 48%);
-  cursor: pointer;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 35%));
-}
-
-.custom-pin:hover {
-  background-color: #b83b32;
-}
-
-/* The pseudo-element creates the small white circle inside the pin. */
-.custom-pin::after {
+.pin-accessibility-control {
   position: absolute;
-  top: 8px;
-  left: 50%;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background-color: #fff;
-  content: '';
-  transform: translateX(-50%);
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+.pin-accessibility-control:focus {
+  z-index: 2;
+  width: auto;
+  height: auto;
+  margin: 4px;
+  padding: 8px;
+  clip: auto;
+  clip-path: none;
+  background: #fff;
+  color: #222;
 }
 
 /* Keep the popup wide enough for the image and text placeholders. */

@@ -8,6 +8,39 @@ import './App.css'
 const INITIAL_CENTER = [8.8768, 50.0798]
 const INITIAL_ZOOM = 4
 const IMAGE_SLOTS = [1, 2, 3]
+const PIN_SOURCE_ID = 'location-pins'
+const PIN_LAYER_ID = 'location-pin-symbols'
+const PIN_IMAGE_ID = 'location-pin-icon'
+
+function createPinIcon() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 68
+  canvas.height = 84
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Your browser could not draw the map pin icon.')
+
+  context.scale(2, 2)
+  context.fillStyle = '#d94b43'
+  context.shadowColor = 'rgba(0, 0, 0, 0.35)'
+  context.shadowBlur = 3
+  context.shadowOffsetY = 2
+  context.beginPath()
+  context.moveTo(17, 42)
+  context.bezierCurveTo(13, 36, 0, 24, 0, 17)
+  context.arc(17, 17, 17, Math.PI, 0)
+  context.bezierCurveTo(34, 24, 21, 36, 17, 42)
+  context.closePath()
+  context.fill()
+
+  context.shadowColor = 'transparent'
+  context.shadowBlur = 0
+  context.shadowOffsetY = 0
+  context.beginPath()
+  context.arc(17, 14, 6, 0, Math.PI * 2)
+  context.fillStyle = '#fff'
+  context.fill()
+  return context.getImageData(0, 0, canvas.width, canvas.height)
+}
 
 async function requestApi(url, options) {
   const response = await fetch(url, options)
@@ -344,10 +377,24 @@ function App() {
   const pinsRef = useRef([])
   const presentationRef = useRef({ isActive: false, timer: null, idleHandler: null })
 
+  const updatePinSource = () => {
+    const source = mapRef.current?.getSource(PIN_SOURCE_ID)
+    if (!source) return
+    source.setData({
+      type: 'FeatureCollection',
+      features: pinsRef.current.map((pin) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: pin.coordinates },
+        properties: { id: pin.id }
+      }))
+    })
+  }
+
   const removePinFromMap = (pin) => {
     pin.popup.remove()
-    pin.marker.remove()
+    pin.accessibleButton.remove()
     pinsRef.current = pinsRef.current.filter((savedPin) => savedPin !== pin)
+    updatePinSource()
     setPinCount(pinsRef.current.length)
   }
 
@@ -381,10 +428,6 @@ function App() {
     })
     mapRef.current = map
 
-    map.on('style.load', () => {
-      map.setProjection('mercator')
-    })
-
     const savePinDetails = async (pin, details) => {
       const updated = await requestApi(`/api/locations/${pin.id}`, {
         method: 'PATCH',
@@ -392,7 +435,7 @@ function App() {
         body: JSON.stringify(details)
       })
       Object.assign(pin, updated)
-      pin.marker.getElement().setAttribute(
+      pin.accessibleButton.setAttribute(
         'aria-label',
         `Open details for ${pin.title || 'unnamed location'}`
       )
@@ -438,11 +481,33 @@ function App() {
       }
     }
 
+    const activatePin = async (pin) => {
+      if (!removePinModeRef.current) {
+        pin.popup.addTo(map)
+        return
+      }
+
+      if (window.confirm('Are you sure you want to remove this pin?')) {
+        try {
+          const result = await requestApi(`/api/locations/${pin.id}`, { method: 'DELETE' })
+          removePinFromMap(pin)
+          setErrorMessage(result.warning || '')
+        } catch (error) {
+          if (error.deleted) removePinFromMap(pin)
+          setErrorMessage(error.message)
+        }
+      }
+
+      removePinModeRef.current = false
+      setIsRemovingPin(false)
+      map.getCanvas().style.cursor = ''
+    }
+
     const createMapPin = (location, openPopup = false) => {
-      const markerElement = document.createElement('button')
-      markerElement.type = 'button'
-      markerElement.className = 'custom-pin'
-      markerElement.setAttribute(
+      const accessibleButton = document.createElement('button')
+      accessibleButton.type = 'button'
+      accessibleButton.className = 'pin-accessibility-control'
+      accessibleButton.setAttribute(
         'aria-label',
         `Open details for ${location.title || 'unnamed location'}`
       )
@@ -451,7 +516,7 @@ function App() {
         ...location,
         coordinates: [location.longitude, location.latitude],
         images: location.images || [],
-        marker: null,
+        accessibleButton,
         popup: null
       }
       const popupContent = createPinEditor(pin, {
@@ -463,35 +528,13 @@ function App() {
         className: 'custom-pin-popup',
         maxWidth: 'none'
       }).setDOMContent(popupContent)
-      const marker = new mapboxgl.Marker(markerElement, { anchor: 'bottom' })
-        .setLngLat(pin.coordinates)
-        .setPopup(popup)
-        .addTo(map)
 
-      pin.marker = marker
       pin.popup = popup
+      accessibleButton.addEventListener('click', () => activatePin(pin))
+      map.getContainer().append(accessibleButton)
       pinsRef.current.push(pin)
+      updatePinSource()
       setPinCount(pinsRef.current.length)
-
-      markerElement.addEventListener('click', async (event) => {
-        if (!removePinModeRef.current) return
-
-        event.stopImmediatePropagation()
-        if (window.confirm('Are you sure you want to remove this pin?')) {
-          try {
-            const result = await requestApi(`/api/locations/${pin.id}`, { method: 'DELETE' })
-            removePinFromMap(pin)
-            setErrorMessage(result.warning || '')
-          } catch (error) {
-            if (error.deleted) removePinFromMap(pin)
-            setErrorMessage(error.message)
-          }
-        }
-
-        removePinModeRef.current = false
-        setIsRemovingPin(false)
-        map.getCanvas().style.cursor = ''
-      }, true)
 
       if (openPopup) popup.addTo(map)
       return pin
@@ -509,6 +552,12 @@ function App() {
 
     const handleMapClick = async (event) => {
       if (!addPinModeRef.current) return
+      if (
+        map.getLayer(PIN_LAYER_ID) &&
+        map.queryRenderedFeatures(event.point, { layers: [PIN_LAYER_ID] }).length > 0
+      ) {
+        return
+      }
 
       addPinModeRef.current = false
       setIsAddingPin(false)
@@ -544,6 +593,47 @@ function App() {
         .setDOMContent(popupContent)
         .addTo(map)
     }
+
+    map.on('style.load', () => {
+      try {
+        map.setProjection('mercator')
+        map.addImage(PIN_IMAGE_ID, createPinIcon(), { pixelRatio: 2 })
+        map.addSource(PIN_SOURCE_ID, {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] }
+        })
+        map.addLayer({
+          id: PIN_LAYER_ID,
+          type: 'symbol',
+          source: PIN_SOURCE_ID,
+          layout: {
+            'icon-image': PIN_IMAGE_ID,
+            'icon-anchor': 'bottom',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
+        })
+        updatePinSource()
+        map.on('click', PIN_LAYER_ID, (event) => {
+          const pinId = event.features?.[0]?.properties?.id
+          const pin = pinsRef.current.find((savedPin) => savedPin.id === pinId)
+          if (pin) activatePin(pin)
+        })
+        map.on('mouseenter', PIN_LAYER_ID, () => {
+          map.getCanvas().style.cursor = 'pointer'
+        })
+        map.on('mouseleave', PIN_LAYER_ID, () => {
+          map.getCanvas().style.cursor = addPinModeRef.current
+            ? 'crosshair'
+            : removePinModeRef.current
+              ? 'pointer'
+              : ''
+        })
+      } catch (error) {
+        console.error('Could not initialize map pins:', error)
+        setErrorMessage(`Could not initialize map pins: ${error.message}`)
+      }
+    })
 
     map.on('load', loadLocations)
     map.on('move', () => {
