@@ -422,7 +422,6 @@ function App() {
       accessToken: import.meta.env.VITE_MAPBOX_ACCESS_TOKEN,
       container: mapContainerRef.current,
       style: 'mapbox://styles/mapbox/streets-v12',
-      projection: 'mercator',
       center: INITIAL_CENTER,
       zoom: INITIAL_ZOOM
     })
@@ -551,13 +550,17 @@ function App() {
     }
 
     const handleMapClick = async (event) => {
-      if (!addPinModeRef.current) return
-      if (
-        map.getLayer(PIN_LAYER_ID) &&
-        map.queryRenderedFeatures(event.point, { layers: [PIN_LAYER_ID] }).length > 0
-      ) {
+      const clickedPins = map.getLayer(PIN_LAYER_ID)
+        ? map.queryRenderedFeatures(event.point, { layers: [PIN_LAYER_ID] })
+        : []
+      if (clickedPins.length > 0) {
+        const pinId = clickedPins[0].properties?.id
+        const pin = pinsRef.current.find((savedPin) => savedPin.id === pinId)
+        if (pin) activatePin(pin)
         return
       }
+
+      if (!addPinModeRef.current) return
 
       addPinModeRef.current = false
       setIsAddingPin(false)
@@ -596,7 +599,6 @@ function App() {
 
     map.on('style.load', () => {
       try {
-        map.setProjection('mercator')
         map.addImage(PIN_IMAGE_ID, createPinIcon(), { pixelRatio: 2 })
         map.addSource(PIN_SOURCE_ID, {
           type: 'geojson',
@@ -614,11 +616,6 @@ function App() {
           }
         })
         updatePinSource()
-        map.on('click', PIN_LAYER_ID, (event) => {
-          const pinId = event.features?.[0]?.properties?.id
-          const pin = pinsRef.current.find((savedPin) => savedPin.id === pinId)
-          if (pin) activatePin(pin)
-        })
         map.on('mouseenter', PIN_LAYER_ID, () => {
           map.getCanvas().style.cursor = 'pointer'
         })
