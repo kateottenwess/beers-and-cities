@@ -381,6 +381,10 @@ function App() {
     })
     mapRef.current = map
 
+    map.on('style.load', () => {
+      map.setProjection('mercator')
+    })
+
     const savePinDetails = async (pin, details) => {
       const updated = await requestApi(`/api/locations/${pin.id}`, {
         method: 'PATCH',
