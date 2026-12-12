@@ -71,11 +71,40 @@ function parseLocationId(value) {
 }
 
 function isValidBeerDate(value) {
-  if (value === '') return true
+  if (value === '') return false
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
 
   const date = new Date(`${value}T00:00:00.000Z`)
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function validateLocationDetails(body) {
+  const { title, description, beer_date: beerDate, beer_name: beerName, venue } = body
+  if (typeof title !== 'string' || !title.trim() || title.length > 120) {
+    return { error: 'City and country are required (up to 120 characters).' }
+  }
+  if (typeof description !== 'string' || !description.trim() || description.length > 4000) {
+    return { error: 'A city narrative is required (up to 4000 characters).' }
+  }
+  if (typeof beerDate !== 'string' || !isValidBeerDate(beerDate)) {
+    return { error: 'A valid beer date in YYYY-MM-DD format is required.' }
+  }
+  if (typeof beerName !== 'string' || !beerName.trim() || beerName.length > 160) {
+    return { error: 'A beer name is required (up to 160 characters).' }
+  }
+  if (typeof venue !== 'string' || !venue.trim() || venue.length > 200) {
+    return { error: 'A venue is required (up to 200 characters).' }
+  }
+
+  return {
+    details: {
+      title: title.trim(),
+      description: description.trim(),
+      beer_date: beerDate,
+      beer_name: beerName.trim(),
+      venue: venue.trim()
+    }
+  }
 }
 
 async function createLocation(request, env) {
@@ -89,70 +118,68 @@ async function createLocation(request, env) {
   if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
     return errorResponse('Latitude must be between -90 and 90.')
   }
+  const validated = validateLocationDetails(body)
+  if (validated.error) return errorResponse(validated.error)
+  const details = validated.details
 
   const id = crypto.randomUUID()
   await env.DB.prepare(
-    'INSERT INTO locations (id, longitude, latitude) VALUES (?, ?, ?)'
-  ).bind(id, longitude, latitude).run()
+    `INSERT INTO locations (id, longitude, latitude, title, description, beer_date, beer_name, venue)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(
+    id,
+    longitude,
+    latitude,
+    details.title,
+    details.description,
+    details.beer_date,
+    details.beer_name,
+    details.venue
+  ).run()
 
   return jsonResponse({
     id,
     longitude,
     latitude,
-    title: '',
-    description: '',
-    beer_date: '',
-    beer_name: '',
-    venue: '',
+    ...details,
     images: []
   }, 201)
 }
 
 async function updateLocation(request, env, id) {
   const body = await readJson(request)
-  const title = body.title
-  const description = body.description
-  const beerDate = body.beer_date
-  const beerName = body.beer_name
-  const venue = body.venue
-
-  if (typeof title !== 'string' || title.length > 120) {
-    return errorResponse('Title must be text no longer than 120 characters.')
-  }
-  if (typeof description !== 'string' || description.length > 4000) {
-    return errorResponse('Description must be text no longer than 4000 characters.')
-  }
-  if (
-    typeof beerDate !== 'string' ||
-    !isValidBeerDate(beerDate)
-  ) {
-    return errorResponse('Beer date must be a valid date in YYYY-MM-DD format.')
-  }
-  if (typeof beerName !== 'string' || beerName.length > 160) {
-    return errorResponse('Beer name must be text no longer than 160 characters.')
-  }
-  if (typeof venue !== 'string' || venue.length > 200) {
-    return errorResponse('Venue must be text no longer than 200 characters.')
-  }
+  const validated = validateLocationDetails(body)
+  if (validated.error) return errorResponse(validated.error)
+  const details = validated.details
 
   const result = await env.DB.prepare(
     `UPDATE locations
      SET title = ?, description = ?, beer_date = ?, beer_name = ?, venue = ?, updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`
-  ).bind(title.trim(), description.trim(), beerDate, beerName.trim(), venue.trim(), id).run()
+  ).bind(
+    details.title,
+    details.description,
+    details.beer_date,
+    details.beer_name,
+    details.venue,
+    id
+  ).run()
 
   if (result.meta.changes === 0) {
     return errorResponse('Location not found.', 404)
   }
 
-  return jsonResponse({
-    id,
-    title: title.trim(),
-    description: description.trim(),
-    beer_date: beerDate,
-    beer_name: beerName.trim(),
-    venue: venue.trim()
-  })
+  return jsonResponse({ id, ...details })
+}
+
+function citySlug(title) {
+  const city = title.split(',')[0].trim()
+  return city
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'location'
 }
 
 async function readImage(request, env, id, slot) {
@@ -180,9 +207,9 @@ async function readImage(request, env, id, slot) {
 }
 
 async function readLimitedImage(request) {
-  const contentType = (request.headers.get('content-type') || '').toLowerCase()
-  if (!contentType.startsWith('image/webp')) {
-    throw new Error('Images must be converted to WebP before upload.')
+  const contentType = (request.headers.get('content-type') || '').toLowerCase().split(';')[0]
+  if (contentType !== 'image/jpeg' && contentType !== 'image/webp') {
+    throw new Error('Images must be JPEG or WebP.')
   }
 
   const contentLength = Number(request.headers.get('content-length') || 0)
@@ -214,28 +241,37 @@ async function readLimitedImage(request) {
     offset += chunk.byteLength
   }
 
+  const isJpeg = contentType === 'image/jpeg' &&
+    bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
   const signature = new TextDecoder().decode(bytes.subarray(0, 12))
-  if (signature.slice(0, 4) !== 'RIFF' || signature.slice(8, 12) !== 'WEBP') {
-    throw new Error('The uploaded file is not a valid WebP image.')
+  const isWebp = contentType === 'image/webp' &&
+    signature.slice(0, 4) === 'RIFF' && signature.slice(8, 12) === 'WEBP'
+  if (!isJpeg && !isWebp) {
+    throw new Error('The uploaded file does not match its JPEG or WebP content type.')
   }
 
-  return bytes
+  return {
+    bytes,
+    contentType,
+    extension: contentType === 'image/jpeg' ? 'jpeg' : 'webp'
+  }
 }
 
 async function uploadImage(request, env, id, slot) {
   const location = await env.DB.prepare(
-    'SELECT id FROM locations WHERE id = ?'
+    'SELECT id, title FROM locations WHERE id = ?'
   ).bind(id).first()
   if (!location) return errorResponse('Location not found.', 404)
 
   const previousImage = await env.DB.prepare(
     'SELECT object_key FROM location_images WHERE location_id = ? AND slot = ?'
   ).bind(id, slot).first()
-  const bytes = await readLimitedImage(request)
-  const objectKey = `${id}/${slot}/${crypto.randomUUID()}.webp`
+  const { bytes, contentType, extension } = await readLimitedImage(request)
+  const imageLabel = slot === 1 ? 'beer' : String(slot - 1)
+  const objectKey = `${id}/${citySlug(location.title)}-${imageLabel}.${extension}`
   await env.IMAGES.put(objectKey, bytes, {
     httpMetadata: {
-      contentType: 'image/webp',
+      contentType,
       cacheControl: 'private, max-age=300'
     }
   })
@@ -243,18 +279,20 @@ async function uploadImage(request, env, id, slot) {
   try {
     await env.DB.prepare(
       `INSERT INTO location_images (location_id, slot, object_key, content_type, updated_at)
-       VALUES (?, ?, ?, 'image/webp', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+       VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
        ON CONFLICT(location_id, slot)
        DO UPDATE SET object_key = excluded.object_key, content_type = excluded.content_type,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
-    ).bind(id, slot, objectKey).run()
+    ).bind(id, slot, objectKey, contentType).run()
   } catch (error) {
-    await env.IMAGES.delete(objectKey)
+    if (previousImage?.object_key !== objectKey) {
+      await env.IMAGES.delete(objectKey)
+    }
     throw error
   }
 
   let warning
-  if (previousImage) {
+  if (previousImage && previousImage.object_key !== objectKey) {
     try {
       await env.IMAGES.delete(previousImage.object_key)
     } catch (error) {
@@ -305,10 +343,10 @@ function validationError(error) {
     error.message === 'Request body must be JSON.' ||
     error.message === 'Request body must be a JSON object.' ||
     error.message === 'Request body is too large.' ||
-    error.message === 'Images must be converted to WebP before upload.' ||
+    error.message === 'Images must be JPEG or WebP.' ||
     error.message === 'An image file is required.' ||
     error.message === 'The compressed image must be 5 MB or smaller.' ||
-    error.message === 'The uploaded file is not a valid WebP image.'
+    error.message === 'The uploaded file does not match its JPEG or WebP content type.'
   ) {
     return errorResponse(error.message)
   }

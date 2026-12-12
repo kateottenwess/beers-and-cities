@@ -20,16 +20,16 @@ class MemoryDatabase {
       },
       async run() {
         if (query.startsWith('INSERT INTO locations')) {
-          const [id, longitude, latitude] = values
+          const [id, longitude, latitude, title, description, beer_date, beer_name, venue] = values
           database.locations.set(id, {
             id,
             longitude,
             latitude,
-            title: '',
-            description: '',
-            beer_date: '',
-            beer_name: '',
-            venue: '',
+            title,
+            description,
+            beer_date,
+            beer_name,
+            venue,
             created_at: '2026-12-12T00:00:00Z',
             updated_at: '2026-12-12T00:00:00Z'
           })
@@ -45,12 +45,12 @@ class MemoryDatabase {
         }
 
         if (query.startsWith('INSERT INTO location_images')) {
-          const [locationId, slot, objectKey] = values
+          const [locationId, slot, objectKey, contentType] = values
           database.images.set(`${locationId}:${slot}`, {
             location_id: locationId,
             slot,
             object_key: objectKey,
-            content_type: 'image/webp',
+            content_type: contentType,
             updated_at: '2026-12-12T00:00:00.000Z'
           })
           return { meta: { changes: 1 } }
@@ -68,6 +68,10 @@ class MemoryDatabase {
         throw new Error(`Unexpected database query: ${query}`)
       },
       async first() {
+        if (query.includes('SELECT id, title FROM locations')) {
+          const location = database.locations.get(values[0])
+          return location ? { id: location.id, title: location.title } : null
+        }
         if (query.includes('SELECT id FROM locations')) {
           return database.locations.has(values[0]) ? { id: values[0] } : null
         }
@@ -152,7 +156,15 @@ function jsonRequest(path, method, body) {
 test('creates and lists a saved location', async () => {
   const env = createEnvironment()
   const createResponse = await worker.fetch(
-    jsonRequest('/api/locations', 'POST', { longitude: 8.6, latitude: 50.1 }),
+    jsonRequest('/api/locations', 'POST', {
+      longitude: 8.6,
+      latitude: 50.1,
+      title: 'Family trip',
+      description: 'A saved place',
+      beer_date: '2024-06-09',
+      beer_name: 'Riverside IPA',
+      venue: 'Traitors Gate Pub'
+    }),
     env
   )
 
@@ -160,6 +172,8 @@ test('creates and lists a saved location', async () => {
   const created = await createResponse.json()
   assert.equal(created.longitude, 8.6)
   assert.equal(created.latitude, 50.1)
+  assert.equal(created.title, 'Family trip')
+  assert.equal(created.beer_name, 'Riverside IPA')
 
   const listResponse = await worker.fetch(
     new Request('https://example.test/api/locations'),
@@ -172,7 +186,7 @@ test('creates and lists a saved location', async () => {
   assert.equal(locations[0].id, created.id)
 })
 
-test('rejects invalid coordinates and non-WebP uploads', async () => {
+test('rejects invalid coordinates, incomplete locations, and unsupported uploads', async () => {
   const env = createEnvironment()
   const invalidLocation = await worker.fetch(
     jsonRequest('/api/locations', 'POST', { longitude: 181, latitude: 50 }),
@@ -181,8 +195,27 @@ test('rejects invalid coordinates and non-WebP uploads', async () => {
   assert.equal(invalidLocation.status, 400)
   assert.equal(env.DB.locations.size, 0)
 
+  const incompleteLocation = await worker.fetch(
+    jsonRequest('/api/locations', 'POST', {
+      longitude: 8.6,
+      latitude: 50.1,
+      title: 'Family trip'
+    }),
+    env
+  )
+  assert.equal(incompleteLocation.status, 400)
+  assert.equal(env.DB.locations.size, 0)
+
   const createResponse = await worker.fetch(
-    jsonRequest('/api/locations', 'POST', { longitude: 8.6, latitude: 50.1 }),
+    jsonRequest('/api/locations', 'POST', {
+      longitude: 8.6,
+      latitude: 50.1,
+      title: 'Family trip',
+      description: 'A saved place',
+      beer_date: '2024-06-09',
+      beer_name: 'Riverside IPA',
+      venue: 'Traitors Gate Pub'
+    }),
     env
   )
   const location = await createResponse.json()
@@ -202,7 +235,15 @@ test('rejects invalid coordinates and non-WebP uploads', async () => {
 test('rejects invalid beer dates', async () => {
   const env = createEnvironment()
   const createResponse = await worker.fetch(
-    jsonRequest('/api/locations', 'POST', { longitude: 8.6, latitude: 50.1 }),
+    jsonRequest('/api/locations', 'POST', {
+      longitude: 8.6,
+      latitude: 50.1,
+      title: 'Family trip',
+      description: 'A saved place',
+      beer_date: '2024-06-09',
+      beer_name: 'Riverside IPA',
+      venue: 'Traitors Gate Pub'
+    }),
     env
   )
   const location = await createResponse.json()
@@ -218,7 +259,7 @@ test('rejects invalid beer dates', async () => {
   )
 
   assert.equal(updateResponse.status, 400)
-  assert.equal(env.DB.locations.get(location.id).beer_date, '')
+  assert.equal(env.DB.locations.get(location.id).beer_date, '2024-06-09')
 })
 
 test('serves imported JPEGs using their stored content type', async () => {
@@ -256,7 +297,15 @@ test('serves imported JPEGs using their stored content type', async () => {
 test('persists location details and replaces and removes its image', async () => {
   const env = createEnvironment()
   const createResponse = await worker.fetch(
-    jsonRequest('/api/locations', 'POST', { longitude: 8.6, latitude: 50.1 }),
+    jsonRequest('/api/locations', 'POST', {
+      longitude: 8.6,
+      latitude: 50.1,
+      title: 'Family trip',
+      description: 'A saved place',
+      beer_date: '2024-06-09',
+      beer_name: 'Riverside IPA',
+      venue: 'Traitors Gate Pub'
+    }),
     env
   )
   const location = await createResponse.json()
@@ -285,6 +334,10 @@ test('persists location details and replaces and removes its image', async () =>
     }
   ), env)
   assert.equal(firstUpload.status, 200)
+  assert.equal(
+    env.DB.images.get(`${location.id}:2`).object_key,
+    `${location.id}/family-trip-1.webp`
+  )
 
   const replacementImage = new Uint8Array([
     0x52, 0x49, 0x46, 0x46, 0x05, 0x00, 0x00, 0x00,

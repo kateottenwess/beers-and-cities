@@ -27,8 +27,8 @@ async function requestApi(url, options) {
   return result
 }
 
-async function convertImageToWebp(file) {
-  if (!file.type.startsWith('image/')) {
+async function convertImageToJpeg(file) {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
     throw new Error('Choose an image file.')
   }
 
@@ -45,111 +45,147 @@ async function convertImageToWebp(file) {
     throw new Error('Your browser could not prepare this image.')
   }
 
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
 
-  const webp = await new Promise((resolve, reject) => {
+  const jpeg = await new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob)
       else reject(new Error('Your browser could not convert this image.'))
-    }, 'image/webp', 0.82)
+    }, 'image/jpeg', 0.82)
   })
 
-  if (webp.type !== 'image/webp') {
-    throw new Error('This browser could not convert the image to WebP.')
+  if (jpeg.type !== 'image/jpeg') {
+    throw new Error('This browser could not convert the image to JPEG.')
   }
-  if (webp.size > 5 * 1024 * 1024) {
+  if (jpeg.size > 5 * 1024 * 1024) {
     throw new Error('The compressed image must be 5 MB or smaller.')
   }
 
-  return webp
+  return jpeg
 }
 
-function createPinEditor(pin, onSave, onUpload) {
-  const form = document.createElement('form')
-  form.className = 'pin-editor'
-  form.addEventListener('click', (event) => event.stopPropagation())
+function createPinEditor(pin, {
+  isNew = false,
+  onSave,
+  onUpload,
+  onCreate,
+  onCreated,
+  onCancel
+}) {
+  const popupContent = document.createElement('div')
+  popupContent.className = 'pin-popup'
+  popupContent.addEventListener('click', (event) => event.stopPropagation())
 
   const heading = document.createElement('h2')
   heading.className = 'pin-editor-heading'
-  heading.textContent = pin.title || 'Location details'
+  heading.textContent = isNew ? 'Add location' : pin.title
 
-  const titleLabel = document.createElement('label')
-  titleLabel.textContent = 'Location name'
-  const titleInput = document.createElement('input')
-  titleInput.type = 'text'
-  titleInput.maxLength = 120
-  titleInput.placeholder = 'City, country'
-  titleInput.value = pin.title
-  titleLabel.append(titleInput)
+  const carousel = document.createElement('div')
+  carousel.className = 'pin-carousel'
+  const photo = document.createElement('img')
+  photo.className = 'pin-carousel-photo'
+  photo.alt = ''
+  photo.hidden = true
+  const photoPlaceholder = document.createElement('div')
+  photoPlaceholder.className = 'pin-carousel-placeholder'
+  photoPlaceholder.textContent = 'No photos'
+  const previousButton = document.createElement('button')
+  previousButton.type = 'button'
+  previousButton.className = 'pin-carousel-previous'
+  previousButton.textContent = '‹'
+  previousButton.setAttribute('aria-label', 'Previous photo')
+  const nextButton = document.createElement('button')
+  nextButton.type = 'button'
+  nextButton.className = 'pin-carousel-next'
+  nextButton.textContent = '›'
+  nextButton.setAttribute('aria-label', 'Next photo')
+  const imageCounter = document.createElement('span')
+  imageCounter.className = 'pin-carousel-counter'
+  carousel.append(photo, photoPlaceholder, previousButton, nextButton, imageCounter)
 
-  const descriptionLabel = document.createElement('label')
-  descriptionLabel.textContent = 'Description'
-  const descriptionInput = document.createElement('textarea')
-  descriptionInput.maxLength = 4000
-  descriptionInput.rows = 4
-  descriptionInput.placeholder = 'Add a description'
-  descriptionInput.value = pin.description
-  descriptionLabel.append(descriptionInput)
+  const detailsPanel = document.createElement('div')
+  detailsPanel.className = 'pin-details'
+  const narrative = document.createElement('p')
+  narrative.className = 'pin-narrative'
+  detailsPanel.append(narrative)
+  const metadata = document.createElement('dl')
+  metadata.className = 'pin-metadata'
+  const metadataValues = {}
+  for (const [field, label] of [
+    ['title', 'Location'],
+    ['beer_name', 'Beer'],
+    ['beer_date', 'Date consumed'],
+    ['venue', 'Consumed at']
+  ]) {
+    const term = document.createElement('dt')
+    term.textContent = label
+    const value = document.createElement('dd')
+    metadataValues[field] = value
+    metadata.append(term, value)
+  }
+  detailsPanel.append(metadata)
 
-  const beerDateLabel = document.createElement('label')
-  beerDateLabel.textContent = 'Date beer was consumed'
-  const beerDateInput = document.createElement('input')
-  beerDateInput.type = 'date'
-  beerDateInput.value = pin.beer_date || ''
-  beerDateLabel.append(beerDateInput)
+  const editButton = document.createElement('button')
+  editButton.type = 'button'
+  editButton.className = 'pin-edit-button'
+  editButton.textContent = 'Edit details'
+  editButton.hidden = isNew
 
-  const beerNameLabel = document.createElement('label')
-  beerNameLabel.textContent = 'Beer name'
-  const beerNameInput = document.createElement('input')
-  beerNameInput.type = 'text'
-  beerNameInput.maxLength = 160
-  beerNameInput.value = pin.beer_name || ''
-  beerNameLabel.append(beerNameInput)
+  const form = document.createElement('form')
+  form.className = 'pin-editor'
+  form.hidden = !isNew
+  const fields = {}
 
-  const venueLabel = document.createElement('label')
-  venueLabel.textContent = 'Consumed at'
-  const venueInput = document.createElement('input')
-  venueInput.type = 'text'
-  venueInput.maxLength = 200
-  venueInput.value = pin.venue || ''
-  venueLabel.append(venueInput)
+  const addField = (labelText, key, type, maxLength) => {
+    const label = document.createElement('label')
+    label.textContent = labelText
+    const input = document.createElement(type === 'textarea' ? 'textarea' : 'input')
+    if (type !== 'textarea') input.type = type
+    if (maxLength) input.maxLength = maxLength
+    input.required = true
+    input.value = pin[key] || ''
+    if (type === 'textarea') {
+      input.rows = 4
+      input.placeholder = 'Write a short city narrative'
+    }
+    fields[key] = input
+    label.append(input)
+    form.append(label)
+  }
+
+  addField('City, country', 'title', 'text', 120)
+  addField('City narrative', 'description', 'textarea', 4000)
+  addField('Date beer was consumed', 'beer_date', 'date')
+  addField('Beer name', 'beer_name', 'text', 160)
+  addField('Consumed at', 'venue', 'text', 200)
 
   const imagesHeading = document.createElement('h3')
   imagesHeading.textContent = 'Photos'
   const imagesHelp = document.createElement('p')
   imagesHelp.className = 'pin-editor-help'
-  imagesHelp.textContent = 'Choose up to three photos. Images are resized and converted to WebP before upload.'
+  imagesHelp.textContent = isNew
+    ? 'Select the beer photo first, then two additional photos. All three are required.'
+    : 'Choose a photo to replace that slot. Images are resized to JPEG before upload.'
+  form.append(imagesHeading, imagesHelp)
 
-  const imagesGrid = document.createElement('div')
-  imagesGrid.className = 'pin-image-grid'
+  const imageInputs = []
+  const imageUploads = document.createElement('div')
+  imageUploads.className = 'pin-image-uploads'
 
   IMAGE_SLOTS.forEach((slot) => {
-    const imageCard = document.createElement('div')
-    imageCard.className = 'pin-image-card'
-
-    const preview = document.createElement('img')
-    preview.alt = `Photo ${slot} for ${pin.title || 'this location'}`
-    preview.hidden = true
-
-    const placeholder = document.createElement('div')
-    placeholder.className = 'pin-image-placeholder'
-    placeholder.textContent = `Photo ${slot}`
-
-    const currentImage = pin.images.find((image) => image.slot === slot)
-    if (currentImage) {
-      preview.src = currentImage.url
-      preview.hidden = false
-      placeholder.hidden = true
-    }
-
+    const uploadRow = document.createElement('div')
+    uploadRow.className = 'pin-image-upload'
     const fileLabel = document.createElement('label')
-    fileLabel.className = 'pin-image-label'
-    fileLabel.textContent = currentImage ? 'Replace photo' : 'Add photo'
+    fileLabel.textContent = slot === 1 ? 'Beer image' : `Photo ${slot}`
     const fileInput = document.createElement('input')
     fileInput.type = 'file'
     fileInput.accept = 'image/png,image/jpeg,image/webp'
+    fileInput.required = isNew
     fileLabel.append(fileInput)
+    imageInputs.push(fileInput)
 
     const imageStatus = document.createElement('span')
     imageStatus.className = 'pin-editor-status'
@@ -159,18 +195,20 @@ function createPinEditor(pin, onSave, onUpload) {
       const [file] = fileInput.files || []
       if (!file) return
 
+      if (isNew) {
+        imageStatus.textContent = file.name
+        return
+      }
+
       fileInput.disabled = true
       imageStatus.textContent = 'Preparing photo…'
       try {
-        const webp = await convertImageToWebp(file)
-        const uploadedImage = await onUpload(pin, slot, webp)
+        const jpeg = await convertImageToJpeg(file)
+        const uploadedImage = await onUpload(pin, slot, jpeg)
         pin.images = pin.images.filter((image) => image.slot !== slot)
         pin.images.push(uploadedImage)
-        preview.src = uploadedImage.url
-        preview.alt = `Photo ${slot} for ${pin.title || 'this location'}`
-        preview.hidden = false
-        placeholder.hidden = true
-        fileLabel.firstChild.textContent = 'Replace photo'
+        pin.images.sort((left, right) => left.slot - right.slot)
+        pin.setImageIndex(pin.images.findIndex((image) => image.slot === slot))
         imageStatus.textContent = uploadedImage.warning || 'Photo saved.'
       } catch (error) {
         imageStatus.textContent = error.message
@@ -180,55 +218,114 @@ function createPinEditor(pin, onSave, onUpload) {
       }
     })
 
-    imageCard.append(preview, placeholder, fileLabel, imageStatus)
-    imagesGrid.append(imageCard)
+    uploadRow.append(fileLabel, imageStatus)
+    imageUploads.append(uploadRow)
   })
 
   const footer = document.createElement('div')
   footer.className = 'pin-editor-footer'
   const saveButton = document.createElement('button')
   saveButton.type = 'submit'
-  saveButton.textContent = 'Save details'
+  saveButton.textContent = isNew ? 'Save pin' : 'Save changes'
+  const cancelButton = document.createElement('button')
+  cancelButton.type = 'button'
+  cancelButton.className = 'pin-cancel-button'
+  cancelButton.textContent = 'Cancel'
   const formStatus = document.createElement('span')
   formStatus.className = 'pin-editor-status'
   formStatus.setAttribute('role', 'status')
-  footer.append(saveButton, formStatus)
+  footer.append(saveButton, cancelButton, formStatus)
+  form.append(imageUploads, footer)
+
+  const updateCarousel = () => {
+    const images = [...(pin.images || [])].sort((left, right) => left.slot - right.slot)
+    if (images.length === 0) {
+      photo.hidden = true
+      photo.removeAttribute('src')
+      photoPlaceholder.hidden = false
+      previousButton.hidden = true
+      nextButton.hidden = true
+      imageCounter.hidden = true
+      pin.imageIndex = 0
+      return
+    }
+
+    pin.imageIndex = ((pin.imageIndex || 0) % images.length + images.length) % images.length
+    const image = images[pin.imageIndex]
+    photo.src = image.url
+    photo.alt = `${pin.title || 'Location'} photo ${pin.imageIndex + 1} of ${images.length}`
+    photo.hidden = false
+    photoPlaceholder.hidden = true
+    previousButton.hidden = images.length < 2
+    nextButton.hidden = images.length < 2
+    imageCounter.hidden = false
+    imageCounter.textContent = `${pin.imageIndex + 1} / ${images.length}`
+  }
+
+  pin.setImageIndex = (index) => {
+    pin.imageIndex = index
+    updateCarousel()
+  }
+
+  previousButton.addEventListener('click', () => pin.setImageIndex((pin.imageIndex || 0) - 1))
+  nextButton.addEventListener('click', () => pin.setImageIndex((pin.imageIndex || 0) + 1))
+
+  const updateDetails = () => {
+    heading.textContent = pin.title || 'Location details'
+    narrative.textContent = pin.description
+    for (const field of Object.keys(metadataValues)) {
+      metadataValues[field].textContent = pin[field] || ''
+    }
+  }
+
+  const setEditing = (editing) => {
+    detailsPanel.hidden = editing || isNew
+    carousel.hidden = isNew
+    form.hidden = !editing
+    editButton.hidden = editing || isNew
+  }
+
+  editButton.addEventListener('click', () => setEditing(true))
+  cancelButton.addEventListener('click', () => {
+    if (isNew) {
+      onCancel()
+      return
+    }
+    for (const [key, input] of Object.entries(fields)) input.value = pin[key] || ''
+    setEditing(false)
+  })
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
     saveButton.disabled = true
-    formStatus.textContent = 'Saving…'
+    cancelButton.disabled = true
+    formStatus.textContent = isNew ? 'Saving pin and photos…' : 'Saving…'
 
     try {
-      await onSave(pin, {
-        title: titleInput.value,
-        description: descriptionInput.value,
-        beer_date: beerDateInput.value,
-        beer_name: beerNameInput.value,
-        venue: venueInput.value
-      })
-      heading.textContent = pin.title || 'Location details'
-      formStatus.textContent = 'Details saved.'
+      const details = Object.fromEntries(
+        Object.entries(fields).map(([key, input]) => [key, input.value])
+      )
+      if (isNew) {
+        const files = imageInputs.map((input) => input.files?.[0])
+        const created = await onCreate(pin, details, files)
+        onCreated(created)
+      } else {
+        await onSave(pin, details)
+        updateDetails()
+        setEditing(false)
+      }
     } catch (error) {
       formStatus.textContent = error.message
     } finally {
       saveButton.disabled = false
+      cancelButton.disabled = false
     }
   })
 
-  form.append(
-    heading,
-    titleLabel,
-    descriptionLabel,
-    beerDateLabel,
-    beerNameLabel,
-    venueLabel,
-    imagesHeading,
-    imagesHelp,
-    imagesGrid,
-    footer
-  )
-  return form
+  updateDetails()
+  updateCarousel()
+  popupContent.append(heading, carousel, detailsPanel, editButton, form)
+  return popupContent
 }
 
 function App() {
@@ -299,10 +396,41 @@ function App() {
     const uploadPinImage = async (pin, slot, image) => {
       const uploaded = await requestApi(`/api/locations/${pin.id}/images/${slot}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'image/webp' },
+        headers: { 'Content-Type': 'image/jpeg' },
         body: image
       })
       return { slot, url: uploaded.url, warning: uploaded.warning }
+    }
+
+    const createPinWithImages = async (draft, details, files) => {
+      const preparedImages = await Promise.all(files.map(convertImageToJpeg))
+      const location = await requestApi('/api/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          longitude: draft.longitude,
+          latitude: draft.latitude,
+          ...details
+        })
+      })
+
+      try {
+        const images = []
+        for (const [index, image] of preparedImages.entries()) {
+          images.push(await uploadPinImage(location, index + 1, image))
+        }
+        return { ...location, images }
+      } catch (error) {
+        try {
+          await requestApi(`/api/locations/${location.id}`, { method: 'DELETE' })
+        } catch (cleanupError) {
+          const cleanupMessage = cleanupError.deleted
+            ? `The incomplete pin was removed, but image cleanup reported: ${cleanupError.message}`
+            : `The incomplete pin may remain and needs cleanup: ${cleanupError.message}`
+          throw new Error(`${error.message} ${cleanupMessage}`)
+        }
+        throw error
+      }
     }
 
     const createMapPin = (location, openPopup = false) => {
@@ -321,7 +449,10 @@ function App() {
         marker: null,
         popup: null
       }
-      const popupContent = createPinEditor(pin, savePinDetails, uploadPinImage)
+      const popupContent = createPinEditor(pin, {
+        onSave: savePinDetails,
+        onUpload: uploadPinImage
+      })
       const popup = new mapboxgl.Popup({
         offset: 28,
         className: 'custom-pin-popup',
@@ -378,20 +509,35 @@ function App() {
       setIsAddingPin(false)
       map.getCanvas().style.cursor = ''
 
-      try {
-        const location = await requestApi('/api/locations', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            longitude: event.lngLat.lng,
-            latitude: event.lngLat.lat
-          })
-        })
-        createMapPin(location, true)
-        setErrorMessage('')
-      } catch (error) {
-        setErrorMessage(`Could not save this location: ${error.message}`)
+      const draft = {
+        longitude: event.lngLat.lng,
+        latitude: event.lngLat.lat,
+        title: '',
+        description: '',
+        beer_date: '',
+        beer_name: '',
+        venue: '',
+        images: []
       }
+      let draftPopup
+      const popupContent = createPinEditor(draft, {
+        isNew: true,
+        onCreate: createPinWithImages,
+        onCreated: (location) => {
+          draftPopup.remove()
+          createMapPin(location, true)
+          setErrorMessage('')
+        },
+        onCancel: () => draftPopup.remove()
+      })
+      draftPopup = new mapboxgl.Popup({
+        offset: 28,
+        className: 'custom-pin-popup',
+        maxWidth: 'none'
+      })
+        .setLngLat([draft.longitude, draft.latitude])
+        .setDOMContent(popupContent)
+        .addTo(map)
     }
 
     map.on('load', loadLocations)
@@ -461,6 +607,22 @@ function App() {
       const pin = pinsRef.current[pinIndex]
       const map = mapRef.current
       let popupOpened = false
+      const showNextImage = () => {
+        presentation.timer = window.setTimeout(() => {
+          presentation.timer = null
+          if (!presentation.isActive) return
+
+          const nextImageIndex = (pin.imageIndex || 0) + 1
+          if (nextImageIndex < pin.images.length) {
+            pin.setImageIndex(nextImageIndex)
+            showNextImage()
+            return
+          }
+
+          pin.popup.remove()
+          showPin((pinIndex + 1) % pinsRef.current.length)
+        }, 7000)
+      }
       const openPopup = () => {
         if (popupOpened) return
         popupOpened = true
@@ -468,12 +630,9 @@ function App() {
         presentation.idleHandler = null
         if (!presentation.isActive) return
 
+        pin.setImageIndex(0)
         pin.popup.addTo(map)
-        presentation.timer = window.setTimeout(() => {
-          presentation.timer = null
-          pin.popup.remove()
-          showPin((pinIndex + 1) % pinsRef.current.length)
-        }, 10000)
+        showNextImage()
       }
 
       presentation.idleHandler = openPopup

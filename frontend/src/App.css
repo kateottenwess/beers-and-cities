@@ -152,7 +152,7 @@ body {
   border-radius: 8px;
 }
 
-.pin-editor {
+.pin-popup {
   box-sizing: border-box;
   width: min(420px, calc(100vw - 40px));
   max-height: min(75vh, 680px);
@@ -163,9 +163,112 @@ body {
   font: 14px/1.4 sans-serif;
 }
 
-.pin-editor-heading,
-.pin-editor h3 {
+.pin-editor-heading {
   margin: 0 0 12px;
+}
+
+.pin-carousel {
+  position: relative;
+  margin: 0 -12px 12px;
+  background: #e9edf0;
+}
+
+.pin-carousel-photo {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #182129;
+}
+
+.pin-carousel-photo[hidden],
+.pin-carousel-placeholder[hidden] {
+  display: none;
+}
+
+.pin-carousel-placeholder {
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  color: #56616a;
+}
+
+.pin-carousel-previous,
+.pin-carousel-next {
+  position: absolute;
+  top: 50%;
+  width: 36px;
+  height: 44px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  cursor: pointer;
+  font-size: 30px;
+}
+
+.pin-carousel-previous {
+  left: 8px;
+}
+
+.pin-carousel-next {
+  right: 8px;
+}
+
+.pin-carousel-previous[hidden],
+.pin-carousel-next[hidden],
+.pin-carousel-counter[hidden] {
+  display: none;
+}
+
+.pin-carousel-counter {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 7px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font-size: 12px;
+}
+
+.pin-narrative {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+
+.pin-metadata {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 0 0 12px;
+}
+
+.pin-metadata dt {
+  font-weight: 700;
+}
+
+.pin-metadata dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pin-edit-button,
+.pin-editor-footer button {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #245c91;
+  color: #fff;
+  cursor: pointer;
+}
+
+.pin-edit-button[hidden],
+.pin-editor[hidden] {
+  display: none;
 }
 
 .pin-editor label {
@@ -198,72 +301,27 @@ body {
   font-size: 12px;
 }
 
-.pin-image-grid {
+.pin-image-uploads {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 5px;
 }
 
-.pin-image-card {
-  min-width: 0;
-}
-
-.pin-image-card img,
-.pin-image-placeholder {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 4px;
-  object-fit: cover;
-}
-
-.pin-image-card img[hidden] {
-  display: none;
-}
-
-.pin-image-placeholder {
-  display: grid;
-  place-items: center;
-  background: #e9edf0;
-  color: #56616a;
-  font-size: 12px;
-}
-
-.pin-image-placeholder[hidden] {
-  display: none;
-}
-
-.pin-image-label {
-  margin: 7px 0 0 !important;
-  color: #245c91;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 400 !important;
-  text-align: center;
-}
-
-.pin-image-label input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+.pin-image-upload {
+  padding: 8px 0;
+  border-top: 1px solid #e0e4e7;
 }
 
 .pin-editor-footer {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
 }
 
-.pin-editor-footer button {
-  padding: 7px 12px;
+.pin-editor-footer .pin-cancel-button {
   border: 0;
-  border-radius: 4px;
-  background: #245c91;
-  color: #fff;
-  cursor: pointer;
+  background: #56616a;
 }
 
 .pin-editor-footer button:disabled {
@@ -278,7 +336,7 @@ body {
 }
 
 @media (max-width: 520px) {
-  .pin-editor {
+  .pin-popup {
     width: calc(100vw - 60px);
   }
 }
