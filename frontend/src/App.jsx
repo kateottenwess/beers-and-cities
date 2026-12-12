@@ -527,7 +527,9 @@ function App() {
         offset: 28,
         className: 'custom-pin-popup',
         maxWidth: 'none'
-      }).setDOMContent(popupContent)
+      })
+        .setLngLat(pin.coordinates)
+        .setDOMContent(popupContent)
 
       pin.popup = popup
       accessibleButton.addEventListener('click', () => activatePin(pin))
@@ -538,6 +540,22 @@ function App() {
 
       if (openPopup) popup.addTo(map)
       return pin
+    }
+
+    const findPinForFeature = (feature) => {
+      const pinId = feature.properties?.locationId ?? feature.id
+      const pinById = pinsRef.current.find(
+        (savedPin) => pinId != null && String(savedPin.id) === String(pinId)
+      )
+      if (pinById) return pinById
+
+      const coordinates = feature.geometry?.coordinates
+      if (!coordinates) return null
+      return pinsRef.current.find(
+        (savedPin) =>
+          savedPin.coordinates[0] === coordinates[0] &&
+          savedPin.coordinates[1] === coordinates[1]
+      ) || null
     }
 
     const loadLocations = async () => {
@@ -551,30 +569,13 @@ function App() {
     }
 
     const handleMapClick = async (event) => {
-      const clickedPins = map.getLayer(PIN_LAYER_ID)
-        ? map.queryRenderedFeatures(event.point, { layers: [PIN_LAYER_ID] })
-        : []
-      if (clickedPins.length > 0) {
-        const [feature] = clickedPins
-        const pinId = feature.properties?.locationId ?? feature.id
-        const coordinates = feature.geometry.coordinates
-        const pin = pinsRef.current.find(
-          (savedPin) => pinId != null && String(savedPin.id) === String(pinId)
-        ) || pinsRef.current.find(
-          (savedPin) =>
-            savedPin.coordinates[0] === coordinates[0] &&
-            savedPin.coordinates[1] === coordinates[1]
-        )
-        if (pin) {
-          activatePin(pin)
-        } else {
-          console.error('Could not find the saved pin for a clicked map feature:', feature)
-          setErrorMessage('Could not open this pin. Reload the map and try again.')
-        }
+      if (!addPinModeRef.current) return
+      if (
+        map.getLayer(PIN_LAYER_ID) &&
+        map.queryRenderedFeatures(event.point, { layers: [PIN_LAYER_ID] }).length > 0
+      ) {
         return
       }
-
-      if (!addPinModeRef.current) return
 
       addPinModeRef.current = false
       setIsAddingPin(false)
@@ -630,6 +631,18 @@ function App() {
           }
         })
         updatePinSource()
+        map.on('click', PIN_LAYER_ID, (event) => {
+          const feature = event.features?.[0]
+          if (!feature) return
+
+          const pin = findPinForFeature(feature)
+          if (pin) {
+            activatePin(pin)
+          } else {
+            console.error('Could not find the saved pin for a clicked map feature:', feature)
+            setErrorMessage('Could not open this pin. Reload the map and try again.')
+          }
+        })
         map.on('mouseenter', PIN_LAYER_ID, () => {
           map.getCanvas().style.cursor = 'pointer'
         })
