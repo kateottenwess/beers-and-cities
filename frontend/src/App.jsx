@@ -148,10 +148,9 @@ function createPinEditor(pin, {
   metadata.className = 'pin-metadata'
   const metadataValues = {}
   for (const [field, label] of [
-    ['title', 'Location'],
     ['beer_name', 'Beer'],
-    ['beer_date', 'Date consumed'],
-    ['venue', 'Consumed at']
+    ['venue', 'Consumed at'],
+    ['beer_date', 'Date consumed']
   ]) {
     const term = document.createElement('dt')
     term.textContent = label
@@ -160,6 +159,9 @@ function createPinEditor(pin, {
     metadata.append(term, value)
   }
   detailsPanel.append(metadata)
+  const popupBody = document.createElement('div')
+  popupBody.className = 'pin-popup-body'
+  popupBody.append(detailsPanel, carousel)
 
   const editButton = document.createElement('button')
   editButton.type = 'button'
@@ -357,7 +359,7 @@ function createPinEditor(pin, {
 
   updateDetails()
   updateCarousel()
-  popupContent.append(heading, carousel, detailsPanel, editButton, form)
+  popupContent.append(heading, popupBody, editButton, form)
   return popupContent
 }
 
@@ -483,7 +485,8 @@ function App() {
 
     const activatePin = async (pin) => {
       if (!removePinModeRef.current) {
-        pin.popup.addTo(map)
+        pin.setImageIndex(0)
+        pin.popup.setLngLat(map.getCenter()).addTo(map)
         return
       }
 
@@ -524,7 +527,7 @@ function App() {
         onUpload: uploadPinImage
       })
       const popup = new mapboxgl.Popup({
-        offset: 28,
+        anchor: 'center',
         className: 'custom-pin-popup',
         maxWidth: 'none'
       })
@@ -538,7 +541,10 @@ function App() {
       updatePinSource()
       setPinCount(pinsRef.current.length)
 
-      if (openPopup) popup.addTo(map)
+      if (openPopup) {
+        pin.setImageIndex(0)
+        popup.setLngLat(map.getCenter()).addTo(map)
+      }
       return pin
     }
 
@@ -603,14 +609,19 @@ function App() {
         onCancel: () => draftPopup.remove()
       })
       draftPopup = new mapboxgl.Popup({
-        offset: 28,
+        anchor: 'center',
         className: 'custom-pin-popup',
         maxWidth: 'none'
       })
-        .setLngLat([draft.longitude, draft.latitude])
+        .setLngLat(map.getCenter())
         .setDOMContent(popupContent)
         .addTo(map)
     }
+
+    map.addControl(
+      new mapboxgl.NavigationControl({ showCompass: false }),
+      'bottom-left'
+    )
 
     map.on('style.load', () => {
       try {
@@ -750,7 +761,7 @@ function App() {
         if (!presentation.isActive) return
 
         pin.setImageIndex(0)
-        pin.popup.addTo(map)
+        pin.popup.setLngLat(pin.coordinates).addTo(map)
         showNextImage()
       }
 
