@@ -751,7 +751,7 @@ function App() {
 
           pin.popup.remove()
           showPin((pinIndex + 1) % pinsRef.current.length)
-        }, 10000)
+        }, 9000)
       }
       const openPopup = () => {
         if (popupOpened) return
